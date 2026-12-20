@@ -1,0 +1,15 @@
+GNOME ChatGPT Quota and December Snow
+Copyright 2026 Omiros Ampatzis
+Collaborative development with ChatGPT.
+
+The original project code and documentation are distributed under the
+Apache License, Version 2.0.
+
+The quota indicator uses rendered variants of the OpenAI mark from
+Simple Icons, an icon collection distributed under CC0-1.0.
+Source: https://git.mibew.org/Mibew/simple-icons/blame/commit/867e93290c2479f613fea92732a9f8ae98a13d52/icons/openai.svg
+Project: https://github.com/simple-icons/simple-icons
+Disclaimer: https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md
+The mark is included solely to identify the service being monitored.
+The OpenAI / ChatGPT marks belong to their respective owner; the project
+license does not grant trademark rights or imply OpenAI endorsement.

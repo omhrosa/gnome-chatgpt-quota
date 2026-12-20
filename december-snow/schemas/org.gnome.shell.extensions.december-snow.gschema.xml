@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.december-snow" path="/org/gnome/shell/extensions/december-snow/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Show snowfall</summary>
+    </key>
+    <key name="fps" type="i">
+      <range min="15" max="30"/>
+      <default>20</default>
+      <summary>Maximum simulation updates per second</summary>
+    </key>
+    <key name="preset-revision" type="i">
+      <default>0</default>
+      <summary>Internal migration revision; do not edit</summary>
+    </key>
+    <key name="size-min" type="i">
+      <range min="1" max="12"/>
+      <default>2</default>
+      <summary>Minimum visible flake size (logical pixels)</summary>
+    </key>
+    <key name="size-max" type="i">
+      <range min="1" max="12"/>
+      <default>6</default>
+      <summary>Maximum visible flake size (logical pixels)</summary>
+    </key>
+    <key name="density-min" type="i">
+      <range min="10" max="400"/>
+      <default>80</default>
+      <summary>Minimum flakes per 1080p display</summary>
+    </key>
+    <key name="density-max" type="i">
+      <range min="10" max="400"/>
+      <default>180</default>
+      <summary>Maximum flakes per 1080p display</summary>
+    </key>
+    <key name="speed-min" type="i">
+      <range min="5" max="120"/>
+      <default>20</default>
+      <summary>Minimum falling speed (logical pixels per second)</summary>
+    </key>
+    <key name="speed-max" type="i">
+      <range min="5" max="120"/>
+      <default>65</default>
+      <summary>Maximum falling speed (logical pixels per second)</summary>
+    </key>
+    <key name="wind-max" type="i">
+      <range min="0" max="100"/>
+      <default>38</default>
+      <summary>Maximum random wind speed (logical pixels per second)</summary>
+    </key>
+    <key name="snow-height" type="i">
+      <range min="0" max="25"/>
+      <default>25</default>
+      <summary>Maximum ground snow height in logical pixels; zero disables settling</summary>
+    </key>
+    <key name="blocked-apps" type="as">
+      <default>['steam_app_', 'steam_appid_', 'gamescope']</default>
+      <summary>Pause when a focused window's app ID or WM_CLASS contains a listed string (case insensitive)</summary>
+    </key>
+  </schema>
+</schemalist>

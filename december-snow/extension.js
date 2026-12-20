@@ -1,0 +1,402 @@
+import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+import Cairo from 'cairo';
+
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as QuickSettings from 'resource:///org/gnome/shell/ui/quickSettings.js';
+import {Weather, SnowField, matchesBlockedApp} from './model.js';
+import {CONFIG_KEYS, PRESETS, presetIndex, readSnowConfig, sameConfig, migrateV4} from './config.js';
+
+class SnowLayer {
+    constructor(monitor, maxHeight, config) {
+        const {x, y, width, height} = monitor;
+        this.model = new SnowField(width, height, maxHeight, config);
+        this.root = new Clutter.Actor({
+            reactive: false,
+            clip_to_allocation: true,
+            layout_manager: new Clutter.FixedLayout(),
+            visible: false,
+        });
+        this.root.set_position(x, y);
+        this.root.set_size(width, height);
+        this.actors = [];
+        this.ground = null;
+
+        try {
+            this._syncFlakeActors();
+
+            if (maxHeight > 0) {
+                const stripHeight = maxHeight + 2;
+                this.ground = new St.DrawingArea({reactive: false});
+                this.ground.set_position(0, height - stripHeight);
+                this.ground.set_size(width, stripHeight);
+                this.ground.connect('repaint', area => this._drawGround(area));
+                this.root.add_child(this.ground);
+            }
+            // No struts or pointer interception (non-reactive actors).
+            Main.layoutManager.addChrome(this.root, {
+                affectsStruts: false,
+                trackFullscreen: false,
+            });
+        } catch (error) {
+            this.destroy();
+            throw error;
+        }
+    }
+
+    _syncFlakeActors() {
+        const flakes = this.model.flakes;
+        while (this.actors.length > flakes.length)
+            this.actors.pop().destroy();
+        for (let i = 0; i < flakes.length; i++) {
+            let actor = this.actors[i];
+            if (!actor) {
+                actor = new St.Widget({
+                    style_class: 'december-snow-flake',
+                    reactive: false,
+                    visible: false,
+                    opacity: 0,
+                });
+                this.root.add_child(actor);
+                this.actors.push(actor);
+            }
+            actor.set_size(flakes[i].size, flakes[i].size);
+        }
+    }
+
+    configure(config) {
+        this.model.configure(config);
+        this._syncFlakeActors();
+    }
+
+    _drawGround(area) {
+        const cr = area.get_context();
+        try {
+            const [width, height] = area.get_surface_size();
+            cr.setOperator(Cairo.Operator.CLEAR);
+            cr.paint();
+            cr.setOperator(Cairo.Operator.OVER);
+            const profile = this.model.profile;
+            const step = width / (profile.length - 1);
+            const scale = height / (this.model.maxHeight + 2);
+
+            cr.moveTo(0, height);
+            cr.lineTo(0, height - profile[0] * scale);
+            for (let i = 1; i < profile.length; i++) {
+                const x = i * step;
+                const prevY = height - profile[i - 1] * scale;
+                const y = height - profile[i] * scale;
+                cr.curveTo(x - step * 0.67, prevY, x - step * 0.33, y, x, y);
+            }
+            cr.lineTo(width, height);
+            cr.closePath();
+            cr.setSourceRGBA(0.94, 0.97, 1.0, 0.86);
+            cr.fill();
+        } finally {
+            // Required by St.DrawingArea's GJS API to release the context.
+            cr.$dispose();
+        }
+    }
+
+    advance(dt, weather) {
+        this.model.advance(dt, weather);
+        for (let i = 0; i < this.actors.length; i++) {
+            const actor = this.actors[i];
+            const flake = this.model.flakes[i];
+            const opacity = Math.round(255 * flake.opacity * flake.alpha);
+            if (opacity === 0) {
+                if (actor.visible)
+                    actor.hide();
+                continue;
+            }
+            if (!actor.visible)
+                actor.show();
+            if (actor.opacity !== opacity)
+                actor.opacity = opacity;
+            actor.set_translation(flake.x, flake.y, 0);
+        }
+        if (this.ground && this.model.groundChanged) {
+            this.model.groundChanged = false;
+            this.ground.queue_repaint();
+        }
+    }
+
+    destroy() {
+        if (!this.root)
+            return;
+        // Destroying the parent destroys all child actors and repaint handlers.
+        // LayoutManager also untracks chrome when its actor is destroyed.
+        this.root.destroy();
+        this.root = null;
+        this.ground = null;
+        this.actors = [];
+        this.model = null;
+    }
+}
+
+export default class DecemberSnow extends Extension {
+    enable() {
+        this._signals = [];
+        this._layers = [];
+        this._timer = 0;
+        this._weather = null;
+        this._overviewActive = Main.overview.visible;
+        this._failed = false;
+        this._settings = null;
+        this._toggle = null;
+        this._indicator = null;
+
+        try {
+            this._settings = this.getSettings();
+            migrateV4(this._settings);
+            this._readSettings();
+            this._indicator = new QuickSettings.SystemIndicator();
+            this._toggle = new QuickSettings.QuickToggle({
+                title: 'Snow Off',
+                subtitle: 'Disabled',
+                gicon: new Gio.FileIcon({file: this.dir.get_child('snowflake-symbolic.svg')}),
+                toggleMode: false,
+            });
+            this._updateToggle();
+            this._connect(this._toggle, 'clicked', () => this._cycleSnowMode());
+            this._indicator.quickSettingsItems.push(this._toggle);
+            Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
+
+            this._connect(this._settings, 'changed::enabled', () => {
+                this._failed = false;
+                this._updateToggle();
+                this._sync();
+            });
+            this._connect(this._settings, 'changed::blocked-apps', () => {
+                this._readSettings();
+                this._sync();
+            });
+            // Changes to the visible snowfall are live and preserve the ground profile.
+            for (const key of CONFIG_KEYS)
+                this._connect(this._settings, `changed::${key}`, () => this._refreshSnowConfig());
+            this._connect(this._settings, 'changed::fps', () => {
+                this._readSettings();
+                this._stop(false);
+                this._sync();
+            });
+            this._connect(this._settings, 'changed::snow-height', () => {
+                this._readSettings();
+                this._stop(true);
+                this._sync();
+            });
+
+            this._connect(global.display, 'in-fullscreen-changed', () => this._sync());
+            this._connect(global.display, 'notify::focus-window', () => this._sync());
+            this._connect(Main.layoutManager, 'monitors-changed', () => {
+                this._stop(true);
+                this._sync();
+            });
+            this._connect(Main.sessionMode, 'updated', () => this._sync());
+            this._connect(Main.overview, 'showing', () => {
+                this._overviewActive = true;
+                this._sync();
+            });
+            this._connect(Main.overview, 'hidden', () => {
+                this._overviewActive = false;
+                this._sync();
+            });
+
+            this._sync();
+        } catch (error) {
+            this.disable();
+            throw error;
+        }
+    }
+
+    _connect(object, name, handler) {
+        this._signals.push([object, object.connect(name, handler)]);
+    }
+
+    _readSettings() {
+        this._fps = this._settings.get_int('fps');
+        this._config = readSnowConfig(this._settings);
+        this._maxHeight = this._settings.get_int('snow-height');
+        this._blockedApps = this._settings.get_strv('blocked-apps');
+    }
+
+    _updateToggle() {
+        const enabled = this._settings.get_boolean('enabled');
+        const index = presetIndex(readSnowConfig(this._settings));
+        this._toggle.title = enabled ? (PRESETS[index]?.name ?? 'Custom Snow') : 'Snow Off';
+        this._toggle.subtitle = enabled ? 'Enabled' : 'Disabled';
+        this._toggle.checked = enabled;
+    }
+
+    _cycleSnowMode() {
+        // Use persistent settings, not the button's visual state.
+        const enabled = this._settings.get_boolean('enabled');
+        const current = presetIndex(readSnowConfig(this._settings));
+        const next = enabled ? current + 1 : 0;
+        if (next >= PRESETS.length) {
+            this._settings.set_boolean('enabled', false);
+            return;
+        }
+
+        // Separate instance: delay() is permanent on that instance.
+        // Commit preset fields and enabled together; never restart the animation
+        // or reset accumulation during an active-to-active change.
+        const transaction = this.getSettings();
+        transaction.delay();
+        try {
+            for (const [key, value] of Object.entries(PRESETS[next].values)) {
+                if (!transaction.set_int(key, value))
+                    throw new Error('Cannot write ' + key);
+            }
+            if (!transaction.set_boolean('enabled', true))
+                throw new Error('Cannot enable snowfall');
+            transaction.apply();
+        } catch (error) {
+            transaction.revert();
+            console.error('[December Snow] Could not change preset:', error);
+        }
+        this._refreshSnowConfig();
+        this._updateToggle();
+    }
+
+    _refreshSnowConfig() {
+        const config = readSnowConfig(this._settings);
+        this._updateToggle();
+        if (sameConfig(config, this._config))
+            return;
+        this._config = config;
+        try {
+            for (const layer of this._layers)
+                layer.configure(config);
+            this._sync();
+        } catch (error) {
+            this._failed = true;
+            this._stop(true);
+            console.error('[December Snow] Could not update snowfall:', error);
+        }
+    }
+
+    _mustPause() {
+        if (this._overviewActive || Main.sessionMode.isLocked || Main.sessionMode.isGreeter)
+            return true;
+        // Intentionally global: ONE fullscreen output pauses every monitor.
+        for (const monitor of Main.layoutManager.monitors) {
+            if (global.display.get_monitor_in_fullscreen(monitor.index))
+                return true;
+        }
+        const window = global.display.focus_window;
+        if (!window)
+            return false;
+        if (window.is_fullscreen())
+            return true;
+        const app = Shell.WindowTracker.get_default().get_window_app(window);
+        return matchesBlockedApp([
+            app?.get_id(),
+            window.get_wm_class(),
+            window.get_wm_class_instance(),
+        ], this._blockedApps);
+    }
+
+    _sync() {
+        if (!this._settings)
+            return;
+        if (!this._settings.get_boolean('enabled') || this._failed) {
+            this._stop(true);
+            return;
+        }
+        if (this._mustPause() || Main.layoutManager.monitors.length === 0) {
+            this._stop(false);
+            return;
+        }
+        if (this._timer !== 0)
+            return;
+        this._start();
+    }
+
+    _start() {
+        try {
+            if (this._layers.length === 0) {
+                for (const monitor of Main.layoutManager.monitors) {
+                    if (monitor.width > 0 && monitor.height > 0)
+                        this._layers.push(new SnowLayer(monitor, this._maxHeight, this._config));
+                }
+            }
+            if (this._layers.length === 0)
+                return;
+            this._weather ??= new Weather();
+            this._fadeIn = 0;
+            for (const layer of this._layers) {
+                layer.root.opacity = 0;
+                layer.root.show();
+            }
+
+            this._lastTick = GLib.get_monotonic_time();
+            this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, Math.ceil(1000 / this._fps), () => {
+                try {
+                    const now = GLib.get_monotonic_time();
+                    const dt = Math.min(0.1, Math.max(0, (now - this._lastTick) / 1e6));
+                    this._lastTick = now;
+                    this._weather.advance(dt);
+                    this._fadeIn = Math.min(1, this._fadeIn + dt / 0.8);
+                    for (const layer of this._layers) {
+                        const opacity = Math.round(255 * this._fadeIn);
+                        if (layer.root.opacity !== opacity)
+                            layer.root.opacity = opacity;
+                        layer.advance(dt, this._weather);
+                    }
+                    return GLib.SOURCE_CONTINUE;
+                } catch (error) {
+                    // A broken animation must not flood the journal with errors.
+                    this._timer = 0;
+                    this._failed = true;
+                    this._stop(true);
+                    console.error('[December Snow] Animation stopped:', error);
+                    return GLib.SOURCE_REMOVE;
+                }
+            });
+        } catch (error) {
+            this._failed = true;
+            this._stop(true);
+            console.error('[December Snow] Could not start:', error);
+        }
+    }
+
+    _stop(release) {
+        if (this._timer) {
+            GLib.Source.remove(this._timer);
+            this._timer = 0;
+        }
+        for (const layer of this._layers) {
+            if (release)
+                layer.destroy();
+            else
+                layer.root.hide();
+        }
+        if (release) {
+            this._layers = [];
+            this._weather = null;
+        }
+    }
+
+    disable() {
+        for (const [object, id] of this._signals ?? [])
+            object.disconnect(id);
+        this._signals = [];
+        this._stop(true);
+
+        if (this._toggle) {
+            this._toggle.destroy();
+            this._toggle = null;
+        }
+        if (this._indicator) {
+            this._indicator.quickSettingsItems.length = 0;
+            this._indicator.destroy();
+            this._indicator = null;
+        }
+        this._settings = null;
+        this._weather = null;
+    }
+}
