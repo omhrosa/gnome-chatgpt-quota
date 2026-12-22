@@ -98,7 +98,7 @@ export default class DecemberSnowPreferences extends ExtensionPreferences {
             subtitle: 'Appears when the snow is more than 10 px deep',
         });
         const santa = new Adw.SwitchRow({
-            title: 'Santa & Gifts',
+            title: 'Santa and Gifts',
             subtitle: 'Occasional sleigh flights every 5–10 minutes',
         });
         festive.add(snowman);
