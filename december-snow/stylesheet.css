@@ -2,3 +2,29 @@
     background-color: white;
     border-radius: 12px;
 }
+
+/* These are cached, transparent images; only actor transforms change. */
+.december-snow-snowman {
+    background-image: url("art/snowman.svg");
+    background-size: contain;
+}
+.december-snow-sleigh-right {
+    background-image: url("art/sleigh-right.svg");
+    background-size: contain;
+}
+.december-snow-sleigh-left {
+    background-image: url("art/sleigh-left.svg");
+    background-size: contain;
+}
+.december-snow-gift-0 {
+    background-image: url("art/gift-0.svg");
+    background-size: contain;
+}
+.december-snow-gift-1 {
+    background-image: url("art/gift-1.svg");
+    background-size: contain;
+}
+.december-snow-gift-2 {
+    background-image: url("art/gift-2.svg");
+    background-size: contain;
+}

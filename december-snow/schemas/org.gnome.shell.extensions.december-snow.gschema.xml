@@ -5,6 +5,22 @@
       <default>true</default>
       <summary>Show snowfall</summary>
     </key>
+    <key name="custom-config" type="s">
+      <default>''</default>
+      <summary>Last saved custom snow configuration</summary>
+    </key>
+    <key name="custom-active" type="b">
+      <default>false</default>
+      <summary>Custom slot explicitly selected</summary>
+    </key>
+    <key name="show-snowman" type="b">
+      <default>true</default>
+      <summary>Show a snowman when local snow is deep enough</summary>
+    </key>
+    <key name="show-santa" type="b">
+      <default>true</default>
+      <summary>Occasional Santa sleigh and falling gifts</summary>
+    </key>
     <key name="fps" type="i">
       <range min="15" max="30"/>
       <default>20</default>

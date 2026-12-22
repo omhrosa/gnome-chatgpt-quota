@@ -1,10 +1,6 @@
-# December Snow — v7
+# December Snow — v10
 
 A small, independently installable GNOME Shell extension that brings snowfall to the desktop. A Christmas gift for GNOME users.
-
-## Upcoming v10 update
-
-Version 10 adds persistent Custom Snow settings in the Quick Settings cycle, optional snowman and Santa sleigh effects with falling gifts, randomized snowman placement (5–15% of the primary display width), and randomized Santa flight height (70–90% measured from the bottom). Santa appears at random 5–10 minute intervals. The existing v7 download and source remain available until the v10 package and source are uploaded.
 
 ## What it does
 
@@ -16,16 +12,19 @@ Version 10 adds persistent Custom Snow settings in the Quick Settings cycle, opt
 - Automatically pauses on fullscreen content, in the GNOME overview and when a recognized game has focus.
 - Non-interactive overlay that does not intercept clicks. No network access or background daemon. The animation loop stops when snowfall is off.
 
+- Optional snowman on the primary display, appearing above 10 px of local accumulation and disappearing below 7 px, at a random position between 5% and 15% of display width.
+- Optional Santa sleigh with falling gifts, random flight direction and curved trajectory, every 5–10 minutes, with a randomized base flight height of 70–90% measured from the bottom.
+
 ## Requirements
 
-GNOME Shell 51 (Wayland), with the standard GNOME Extensions tools and GTK4/libadwaita preferences support. Tested on Manjaro with GNOME 51.2. Other GNOME versions and X11 are not tested or declared compatible.
+GNOME Shell 51 (Wayland), with the standard GNOME Extensions tools and GTK4/libadwaita preferences support. Earlier versions tested on Manjaro with GNOME 51.2; v10 runtime testing is pending. Other GNOME versions and X11 are not tested or declared compatible.
 
 ## Installation
 
-Download [december-snow-v7.zip](./december-snow-v7.zip) from GitHub using the raw-download button. Open a terminal in the download folder:
+Download [december-snow-v10.zip](./december-snow-v10.zip) from GitHub using the raw-download button. Open a terminal in the download folder:
 
 ```bash
-gnome-extensions install december-snow-v7.zip
+gnome-extensions install december-snow-v10.zip
 ```
 
 Log out and back in to GNOME, then run:
@@ -41,7 +40,7 @@ For an upgrade from an earlier version of this same extension, disable it first,
 
 ```bash
 gnome-extensions disable december-snow@local
-gnome-extensions install --force december-snow-v7.zip
+gnome-extensions install --force december-snow-v10.zip
 ```
 
 ## Settings
@@ -54,7 +53,7 @@ gnome-extensions install --force december-snow-v7.zip
 
 Open the GNOME Extensions preferences to adjust the values. Reversed minimum and maximum values are corrected automatically. Changes apply live.
 
-Click the Quick Settings button to cycle through Off → Light → Natural → Heavy → Off. From custom settings the next click turns snowfall off; cycling to Light again replaces the custom values with its preset. Switching between active presets preserves existing snow accumulation; Off clears it. The on/off state persists and there is no calendar restriction.
+Click the Quick Settings button to cycle through Off → Light → Natural → Heavy → Custom → Off. Custom settings are saved independently and restored when selected. Switching between active presets preserves existing snow accumulation; Off clears it. The on/off state persists and there is no calendar restriction.
 
 Wind and density independently change at random 5–20 second intervals with smooth transitions. The default update rate is 20 FPS. The extension supports an adjustable 15–30 FPS ceiling and snow accumulation up to 25 logical pixels via GSettings.
 
@@ -83,12 +82,12 @@ The ready-to-install ZIP is provided for convenience. To rebuild from this folde
 
 ```bash
 glib-compile-schemas --strict schemas
-zip -9 december-snow-v7.zip metadata.json extension.js config.js model.js prefs.js \
+zip -9 december-snow-v10.zip metadata.json extension.js config.js model.js prefs.js festive.js \
   stylesheet.css snowflake-symbolic.svg schemas/*.xml schemas/gschemas.compiled \
-  README.md LICENSE NOTICE
+  README.md LICENSE NOTICE art/*.svg
 ```
 
-The package license and notice are included in the downloadable ZIP and this source directory.
+The license and notice are available in this source directory.
 
 ## Troubleshooting and removal
 
@@ -111,6 +110,10 @@ gnome-extensions uninstall december-snow@local
 - v4: smaller preset snowflakes, 20 FPS default and one-time preset migration.
 - v5: smoother accumulation and melting.
 - v7: native Quick Settings Enabled/Disabled subtitle and transparent symbolic snowflake icon. The v6 snowfall engine is unchanged.
+
+- v8: persistent Custom preset, optional snowman, Santa and gifts.
+- v9: randomized snowman position.
+- v10: randomized Santa flight height.
 
 ## Authors and license
 

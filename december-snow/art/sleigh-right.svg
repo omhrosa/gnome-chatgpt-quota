@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="300" height="96" viewBox="0 0 300 96"><g transform=""><defs>
+  <g id="deer" stroke-linecap="round" stroke-linejoin="round">
+    <!-- antlers, ears, body and leaping legs -->
+    <path d="M36 17 33 8 37 2 M34 10 28 5 M42 16 45 7 42 2 M45 8 51 3" fill="none" stroke="#6b422d" stroke-width="2.1"/>
+    <path d="M36 18 29 13Q26 18 34 22" fill="#b47e50" stroke="#72462f" stroke-width="1.6"/>
+    <path d="M8 36 2 30 4 41 10 42" fill="#d2a274" stroke="#72462f" stroke-width="1.2"/>
+    <path d="M14 47 6 61 15 64 M20 48 28 60 36 57 M36 42 47 50 55 47 M39 38 51 41 58 36" fill="none" stroke="#72462f" stroke-width="4"/>
+    <path d="M12 30Q22 24 31 30L36 22Q39 15 47 20L52 26L57 27Q58 35 48 36L40 34 36 44Q31 54 16 50Q6 46 8 38Z" fill="#bb8253" stroke="#70462f" stroke-width="1.8"/>
+    <path d="M17 43Q29 47 34 39L33 47Q24 54 16 49Z" fill="#d7a776"/>
+    <path d="M35 28 42 35" stroke="#b72c3d" stroke-width="4"/>
+    <circle cx="39" cy="34" r="2.5" fill="#f3bf52" stroke="#92581c" stroke-width=".8"/>
+    <circle cx="47" cy="25" r="1.7" fill="#2b2223"/><circle cx="56" cy="29" r="2" fill="#5b342e"/>
+  </g>
+</defs>
+<!-- reins join the team to Santa -->
+<path d="M73 40Q108 44 131 40L189 37 248 34" fill="none" stroke="#e0b15a" stroke-width="2.6"/>
+<path d="M73 44Q124 52 189 42L248 39" fill="none" stroke="#9b692a" stroke-width="1.3"/>
+<!-- bag of gifts -->
+<path d="M7 53Q-1 35 9 23Q17 13 32 21L41 40 34 60Z" fill="#a76b37" stroke="#70412a" stroke-width="2"/>
+<path d="M9 24 13 16 25 17 31 23M13 25 28 25" stroke="#e9b468" stroke-width="2.5" fill="none"/>
+<path d="M9 30Q17 26 20 33" fill="none" stroke="#cb9257" stroke-width="2"/>
+<!-- Santa -->
+<path d="M31 57Q31 39 40 34Q48 29 58 34L68 45 81 40 84 47 68 55 58 46 60 61Z" fill="#db3545" stroke="#8d2030" stroke-width="2"/>
+<path d="M62 43 68 50" stroke="#fff5ec" stroke-width="4"/>
+<circle cx="84" cy="43" r="4" fill="#342e31"/>
+<path d="M37 56H61" stroke="#322c30" stroke-width="5"/><path d="M47 53H54V59H47Z" fill="#efb84c"/>
+<circle cx="52" cy="23" r="11" fill="#f9c99d" stroke="#c58e61" stroke-width="1.2"/>
+<path d="M42 25Q42 18 45 19L45 25Q53 25 57 29L63 27Q61 40 49 37Q41 35 42 25" fill="#fff8f1"/>
+<path d="M40 20Q38 3 52 5Q63 5 67 15L62 21 57 16 44 21Z" fill="#d82f40" stroke="#932337" stroke-width="1.6"/>
+<path d="M40 19Q50 15 62 19L62 23Q51 20 41 24Z" fill="#fff8f2"/>
+<circle cx="66" cy="16" r="4.3" fill="#fff8f2"/>
+<circle cx="56" cy="24" r="1.5" fill="#343035"/>
+<!-- ornate sleigh, runners -->
+<path d="M9 61 14 71Q43 82 89 71L103 51Q111 46 113 53Q115 61 107 65" fill="none" stroke="#d7ae53" stroke-width="4" stroke-linecap="round"/>
+<path d="M5 53Q20 61 34 58L70 58Q90 57 95 43Q108 39 111 51L100 67Q73 83 16 70Z" fill="#cb3044" stroke="#842337" stroke-width="2"/>
+<path d="M8 55Q29 65 69 62Q93 61 101 48" fill="none" stroke="#ffcf72" stroke-width="3" stroke-linecap="round"/>
+<path d="M22 72 22 80M81 73 86 80M12 81Q42 87 86 82Q107 81 113 72" fill="none" stroke="#f2bc50" stroke-width="3.4" stroke-linecap="round"/>
+<g transform="translate(118 15) scale(.92)"><use xlink:href="#deer"/></g>
+<g transform="translate(180 11) scale(.92)"><use xlink:href="#deer"/></g>
+<g transform="translate(242 8) scale(.92)"><use xlink:href="#deer"/><circle cx="56" cy="29" r="2.8" fill="#f13c49"/></g>
+</g></svg>

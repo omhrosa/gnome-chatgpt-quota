@@ -9,10 +9,106 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as QuickSettings from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import {Weather, SnowField, matchesBlockedApp} from './model.js';
-import {CONFIG_KEYS, PRESETS, presetIndex, readSnowConfig, sameConfig, migrateV4} from './config.js';
+import {CONFIG_KEYS, PRESETS, CUSTOM_INDEX, CUSTOM_KEYS, FESTIVE_KEYS, presetIndex,
+    activePresetIndex, initializeCustom, readCustomConfig, saveCustomConfig, applyPreset,
+    readSnowConfig, sameConfig, migrateV4} from './config.js';
+import {FestiveScene} from './festive.js';
+
+// Sprites are normal non-reactive Shell actors with cached CSS images.
+class FestiveOverlay {
+    constructor(root, field, options) {
+        this.root = root;
+        this.field = field;
+        this.scene = new FestiveScene(field.width, field.height);
+        this.heightAt = x => field.heightAt(x);
+        this.snowman = null;
+        this.sleigh = null;
+        this.gifts = new Map();
+        this.configure(options);
+    }
+
+    _sprite(style, width, height) {
+        const actor = new St.Widget({
+            style_class: 'december-snow-' + style,
+            reactive: false,
+        });
+        actor.set_size(width, height);
+        this.root.add_child(actor);
+        return actor;
+    }
+
+    configure(options) {
+        this.scene.configure(options.snowman, options.santa);
+        this.updateGround();
+        this._renderFlight();
+    }
+
+    updateGround() {
+        this.scene.updateGround(this.heightAt);
+        const state = this.scene.snowman;
+        if (!state) {
+            this.snowman?.destroy();
+            this.snowman = null;
+            return;
+        }
+        this.snowman ??= this._sprite('snowman', this.scene.snowmanWidth, this.scene.snowmanHeight);
+        this.snowman.set_translation(state.x, state.y, 0);
+    }
+
+    _renderFlight() {
+        const f = this.scene.flight;
+        if (f) {
+            this.sleigh ??= this._sprite(f.direction > 0 ? 'sleigh-right' : 'sleigh-left',
+                this.scene.sleighWidth, this.scene.sleighHeight);
+            this.sleigh.set_translation(f.x, f.y, 0);
+        } else if (this.sleigh) {
+            this.sleigh.destroy();
+            this.sleigh = null;
+        }
+        for (const [gift, actor] of this.gifts) {
+            if (!this.scene.gifts.includes(gift)) {
+                actor.destroy();
+                this.gifts.delete(gift);
+            }
+        }
+        for (const gift of this.scene.gifts) {
+            let actor = this.gifts.get(gift);
+            if (!actor) {
+                actor = this._sprite('gift-' + gift.color, gift.size, gift.size);
+                this.gifts.set(gift, actor);
+            }
+            actor.set_translation(gift.x, gift.y, 0);
+            if (actor.opacity !== gift.opacity)
+                actor.opacity = gift.opacity;
+        }
+    }
+
+    advance(dt, wind, groundChanged) {
+        if (groundChanged && this.scene.snowmanEnabled)
+            this.updateGround();
+        if (!this.scene.santaEnabled)
+            return;
+        this.scene.advance(dt, this.heightAt, wind);
+        // No actor updates during the idle 5–10 minute waiting period.
+        if (this.scene.flight || this.sleigh || this.scene.gifts.length || this.gifts.size)
+            this._renderFlight();
+    }
+
+    pause() {
+        this.scene.pause();
+        this._renderFlight();
+    }
+
+    destroy() {
+        // The parent root owns all sprite actors and destroys them in one go.
+        this.gifts.clear();
+        this.snowman = this.sleigh = null;
+        this.scene = this.field = this.root = this.heightAt = null;
+    }
+}
 
 class SnowLayer {
-    constructor(monitor, maxHeight, config) {
+    constructor(monitor, maxHeight, config, festiveOptions = null) {
         const {x, y, width, height} = monitor;
         this.model = new SnowField(width, height, maxHeight, config);
         this.root = new Clutter.Actor({
@@ -25,6 +121,7 @@ class SnowLayer {
         this.root.set_size(width, height);
         this.actors = [];
         this.ground = null;
+        this.festive = null;
 
         try {
             this._syncFlakeActors();
@@ -37,6 +134,8 @@ class SnowLayer {
                 this.ground.connect('repaint', area => this._drawGround(area));
                 this.root.add_child(this.ground);
             }
+            if (festiveOptions)
+                this.festive = new FestiveOverlay(this.root, this.model, festiveOptions);
             // No struts or pointer interception (non-reactive actors).
             Main.layoutManager.addChrome(this.root, {
                 affectsStruts: false,
@@ -119,6 +218,7 @@ class SnowLayer {
                 actor.opacity = opacity;
             actor.set_translation(flake.x, flake.y, 0);
         }
+        this.festive?.advance(dt, weather.wind * this.model.windScale, this.model.groundChanged);
         if (this.ground && this.model.groundChanged) {
             this.model.groundChanged = false;
             this.ground.queue_repaint();
@@ -130,6 +230,8 @@ class SnowLayer {
             return;
         // Destroying the parent destroys all child actors and repaint handlers.
         // LayoutManager also untracks chrome when its actor is destroyed.
+        this.festive?.destroy();
+        this.festive = null;
         this.root.destroy();
         this.root = null;
         this.ground = null;
@@ -153,6 +255,7 @@ export default class DecemberSnow extends Extension {
         try {
             this._settings = this.getSettings();
             migrateV4(this._settings);
+            initializeCustom(this._settings);
             this._readSettings();
             this._indicator = new QuickSettings.SystemIndicator();
             this._toggle = new QuickSettings.QuickToggle({
@@ -178,6 +281,14 @@ export default class DecemberSnow extends Extension {
             // Changes to the visible snowfall are live and preserve the ground profile.
             for (const key of CONFIG_KEYS)
                 this._connect(this._settings, `changed::${key}`, () => this._refreshSnowConfig());
+            for (const key of CUSTOM_KEYS)
+                this._connect(this._settings, `changed::${key}`, () => this._updateToggle());
+            for (const key of FESTIVE_KEYS)
+                this._connect(this._settings, `changed::${key}`, () => {
+                    this._readFestiveSettings();
+                    for (const layer of this._layers)
+                        layer.festive?.configure(this._festiveOptions);
+                });
             this._connect(this._settings, 'changed::fps', () => {
                 this._readSettings();
                 this._stop(false);
@@ -221,11 +332,19 @@ export default class DecemberSnow extends Extension {
         this._config = readSnowConfig(this._settings);
         this._maxHeight = this._settings.get_int('snow-height');
         this._blockedApps = this._settings.get_strv('blocked-apps');
+        this._readFestiveSettings();
+    }
+
+    _readFestiveSettings() {
+        this._festiveOptions = {
+            snowman: this._settings.get_boolean('show-snowman'),
+            santa: this._settings.get_boolean('show-santa'),
+        };
     }
 
     _updateToggle() {
         const enabled = this._settings.get_boolean('enabled');
-        const index = presetIndex(readSnowConfig(this._settings));
+        const index = activePresetIndex(this._settings);
         this._toggle.title = enabled ? (PRESETS[index]?.name ?? 'Custom Snow') : 'Snow Off';
         this._toggle.subtitle = enabled ? 'Enabled' : 'Disabled';
         this._toggle.checked = enabled;
@@ -234,9 +353,9 @@ export default class DecemberSnow extends Extension {
     _cycleSnowMode() {
         // Use persistent settings, not the button's visual state.
         const enabled = this._settings.get_boolean('enabled');
-        const current = presetIndex(readSnowConfig(this._settings));
+        const current = activePresetIndex(this._settings);
         const next = enabled ? current + 1 : 0;
-        if (next >= PRESETS.length) {
+        if (next > CUSTOM_INDEX) {
             this._settings.set_boolean('enabled', false);
             return;
         }
@@ -247,10 +366,7 @@ export default class DecemberSnow extends Extension {
         const transaction = this.getSettings();
         transaction.delay();
         try {
-            for (const [key, value] of Object.entries(PRESETS[next].values)) {
-                if (!transaction.set_int(key, value))
-                    throw new Error('Cannot write ' + key);
-            }
+            applyPreset(transaction, next);
             if (!transaction.set_boolean('enabled', true))
                 throw new Error('Cannot enable snowfall');
             transaction.apply();
@@ -264,6 +380,16 @@ export default class DecemberSnow extends Extension {
 
     _refreshSnowConfig() {
         const config = readSnowConfig(this._settings);
+        // Retain direct CLI edits as well as manual edits through Preferences.
+        // Factory selections never overwrite the custom snapshot.
+        if (presetIndex(config) === CUSTOM_INDEX &&
+            !sameConfig(config, readCustomConfig(this._settings))) {
+            try {
+                saveCustomConfig(this._settings, config);
+            } catch (error) {
+                console.error('[December Snow] Could not save custom preset:', error);
+            }
+        }
         this._updateToggle();
         if (sameConfig(config, this._config))
             return;
@@ -319,9 +445,13 @@ export default class DecemberSnow extends Extension {
     _start() {
         try {
             if (this._layers.length === 0) {
-                for (const monitor of Main.layoutManager.monitors) {
-                    if (monitor.width > 0 && monitor.height > 0)
-                        this._layers.push(new SnowLayer(monitor, this._maxHeight, this._config));
+                const monitors = Main.layoutManager.monitors;
+                const primary = Main.layoutManager.primaryMonitor ?? monitors[0];
+                for (const monitor of monitors) {
+                    if (monitor.width > 0 && monitor.height > 0) {
+                        const options = monitor.index === primary.index ? this._festiveOptions : null;
+                        this._layers.push(new SnowLayer(monitor, this._maxHeight, this._config, options));
+                    }
                 }
             }
             if (this._layers.length === 0)
@@ -372,8 +502,10 @@ export default class DecemberSnow extends Extension {
         for (const layer of this._layers) {
             if (release)
                 layer.destroy();
-            else
+            else {
+                layer.festive?.pause();
                 layer.root.hide();
+            }
         }
         if (release) {
             this._layers = [];

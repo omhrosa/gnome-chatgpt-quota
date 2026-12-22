@@ -79,3 +79,67 @@ export function migrateV4(settings) {
     settings.set_int('fps', 20);
     settings.set_int('preset-revision', 4);
 }
+
+// The saved custom slot is independent of the currently applied preset.
+export const CUSTOM_INDEX = PRESETS.length;
+export const CUSTOM_KEYS = Object.freeze(['custom-config', 'custom-active']);
+export const FESTIVE_KEYS = Object.freeze(['show-snowman', 'show-santa']);
+
+export function readCustomConfig(settings) {
+    try {
+        const raw = JSON.parse(settings.get_string('custom-config'));
+        if (raw && CONFIG_KEYS.every(key => Number.isInteger(raw[key])))
+            return normalizeConfig(raw);
+    } catch (_) {
+        // Empty or malformed snapshot: use the default until initialized.
+    }
+    return null;
+}
+
+export function putConfig(settings, config) {
+    for (const key of CONFIG_KEYS) {
+        if (!settings.set_int(key, config[key]))
+            throw new Error('Cannot write ' + key);
+    }
+}
+
+export function saveCustomConfig(settings, config) {
+    const next = normalizeConfig(config);
+    if (!sameConfig(readCustomConfig(settings), next) &&
+        !settings.set_string('custom-config', JSON.stringify(next)))
+        throw new Error('Cannot save Custom Snow');
+}
+
+export function activePresetIndex(settings, config = readSnowConfig(settings)) {
+    if (settings.get_boolean('custom-active') &&
+        sameConfig(config, readCustomConfig(settings)))
+        return CUSTOM_INDEX;
+    return presetIndex(config);
+}
+
+// Called before enabling signals in both Shell and Preferences. Also retains
+// direct CLI modifications to a non-factory configuration made while disabled.
+export function initializeCustom(settings) {
+    const current = readSnowConfig(settings);
+    if (!readCustomConfig(settings) || presetIndex(current) === CUSTOM_INDEX)
+        saveCustomConfig(settings, current);
+}
+
+export function applyPreset(settings, index) {
+    const custom = index === CUSTOM_INDEX;
+    const values = custom ? (readCustomConfig(settings) ?? readSnowConfig(settings)) : PRESETS[index]?.values;
+    if (!values)
+        throw new Error('Invalid snowfall preset');
+    putConfig(settings, values);
+    if (custom)
+        saveCustomConfig(settings, values);
+    if (!settings.set_boolean('custom-active', custom))
+        throw new Error('Cannot select snowfall preset');
+}
+
+// Call within a delayed settings transaction after any manual edit.
+export function rememberEditedConfig(settings) {
+    saveCustomConfig(settings, readSnowConfig(settings));
+    if (!settings.set_boolean('custom-active', true))
+        throw new Error('Cannot select Custom Snow');
+}

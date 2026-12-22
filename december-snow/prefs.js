@@ -1,7 +1,9 @@
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk';
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
-import {CONFIG_KEYS, RANGE_GROUPS, WIND_KEY, WIND_LIMIT, PRESETS, DEFAULT_CONFIG, readSnowConfig, presetIndex, editRange} from './config.js';
+import {CONFIG_KEYS, CUSTOM_KEYS, FESTIVE_KEYS, CUSTOM_INDEX, RANGE_GROUPS, WIND_KEY,
+    WIND_LIMIT, PRESETS, readSnowConfig, activePresetIndex, editRange, initializeCustom,
+    migrateV4, applyPreset, rememberEditedConfig} from './config.js';
 
 function spinButton(min, max, step = 1) {
     const spin = Gtk.SpinButton.new_with_range(min, max, step);
@@ -30,8 +32,10 @@ export default class DecemberSnowPreferences extends ExtensionPreferences {
         // or UI objects exist while the preferences window is closed.
         const settings = this.getSettings();
         window._settings = settings;
+        migrateV4(settings);
+        initializeCustom(settings);
         settings.delay();
-        window.set_default_size(730, 530);
+        window.set_default_size(730, 620);
 
         const page = new Adw.PreferencesPage({
             title: 'Snowfall',
@@ -44,7 +48,7 @@ export default class DecemberSnowPreferences extends ExtensionPreferences {
 
         const preset = new Adw.ComboRow({
             title: 'Preset',
-            model: Gtk.StringList.new([...PRESETS.map(p => p.name), 'Custom']),
+            model: Gtk.StringList.new([...PRESETS.map(p => p.name), 'Custom Snow']),
         });
         snowfall.add(preset);
 
@@ -87,6 +91,19 @@ export default class DecemberSnowPreferences extends ExtensionPreferences {
         resetRow.activatable_widget = reset;
         snowfall.add(resetRow);
 
+        const festive = new Adw.PreferencesGroup({title: 'Festive effects'});
+        page.add(festive);
+        const snowman = new Adw.SwitchRow({
+            title: 'Snowman',
+            subtitle: 'Appears when the snow is more than 10 px deep',
+        });
+        const santa = new Adw.SwitchRow({
+            title: 'Santa & Gifts',
+            subtitle: 'Occasional sleigh flights every 5–10 minutes',
+        });
+        festive.add(snowman);
+        festive.add(santa);
+
         let refreshing = false;
         let settingsSignal = 0;
         function refresh() {
@@ -95,12 +112,14 @@ export default class DecemberSnowPreferences extends ExtensionPreferences {
             refreshing = true;
             try {
                 const config = readSnowConfig(settings);
-                preset.set_selected(presetIndex(config));
+                preset.set_selected(activePresetIndex(settings, config));
                 for (const {group, min, max} of rangeControls) {
                     min.set_value(config[group.minKey]);
                     max.set_value(config[group.maxKey]);
                 }
                 wind.set_value(config[WIND_KEY]);
+                snowman.set_active(settings.get_boolean('show-snowman'));
+                santa.set_active(settings.get_boolean('show-santa'));
             } finally {
                 refreshing = false;
             }
@@ -124,15 +143,17 @@ export default class DecemberSnowPreferences extends ExtensionPreferences {
         }
 
         function setConfig(values) {
-            for (const [key, value] of Object.entries(values))
-                settings.set_int(key, value);
+            for (const [key, value] of Object.entries(values)) {
+                if (!settings.set_int(key, value))
+                    throw new Error('Cannot write ' + key);
+            }
+            rememberEditedConfig(settings);
         }
 
         preset.connect('notify::selected', () => {
             const index = preset.get_selected();
-            if (index >= 0 && index < PRESETS.length)
-                commit(() => setConfig(PRESETS[index].values));
-            // Custom means edit the values below; it does not overwrite them.
+            if (index >= 0 && index <= CUSTOM_INDEX)
+                commit(() => applyPreset(settings, index));
         });
 
         for (const {group, min, max} of rangeControls) {
@@ -141,14 +162,18 @@ export default class DecemberSnowPreferences extends ExtensionPreferences {
             max.connect('value-changed', () => commit(() =>
                 setConfig(editRange(readSnowConfig(settings), group, group.maxKey, max.get_value_as_int()))));
         }
-        wind.connect('value-changed', () => commit(() => settings.set_int(WIND_KEY, wind.get_value_as_int())));
+        wind.connect('value-changed', () => commit(() => setConfig({[WIND_KEY]: wind.get_value_as_int()})));
+        snowman.connect('notify::active', () => commit(() =>
+            settings.set_boolean('show-snowman', snowman.get_active())));
+        santa.connect('notify::active', () => commit(() =>
+            settings.set_boolean('show-santa', santa.get_active())));
 
         reset.connect('clicked', () => commit(() => {
-            setConfig(DEFAULT_CONFIG);
+            applyPreset(settings, 1);
         }));
 
         settingsSignal = settings.connect('changed', (_settings, key) => {
-            if (CONFIG_KEYS.includes(key))
+            if ([...CONFIG_KEYS, ...CUSTOM_KEYS, ...FESTIVE_KEYS].includes(key))
                 refresh();
         });
         window.connect('close-request', () => {
