@@ -1,5 +1,10 @@
 # GNOME ChatGPT Quota
 
+![GNOME desktop with ChatGPT Quota Monitor and December Snow](screenshots/gnome-desktop.webp)
+
+*Both projects running on GNOME 51.2 — ChatGPT Quota Monitor and December Snow v10, featuring dynamic snowfall, snow accumulation, a snowman and Santa's sleigh dropping gifts.*
+
+
 A small, read-only Argos plugin that displays the remaining ChatGPT / Codex shared usage allowance directly in the GNOME top panel.
 
 The project was created after the December 2026 introduction of shared usage limits, to make the available capacity visible without repeatedly opening the ChatGPT settings. It is an independent community tool, not an official OpenAI product.

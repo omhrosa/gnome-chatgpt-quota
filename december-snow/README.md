@@ -1,5 +1,10 @@
 # December Snow — v10
 
+![GNOME desktop with ChatGPT Quota Monitor and December Snow](../screenshots/gnome-desktop.webp)
+
+*Both projects running on GNOME 51.2 — ChatGPT Quota Monitor and December Snow v10, featuring dynamic snowfall, snow accumulation, a snowman and Santa's sleigh dropping gifts.*
+
+
 A small, independently installable GNOME Shell extension that brings snowfall to the desktop. A Christmas gift for GNOME users.
 
 ## What it does
