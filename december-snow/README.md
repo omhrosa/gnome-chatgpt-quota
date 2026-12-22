@@ -2,6 +2,10 @@
 
 A small, independently installable GNOME Shell extension that brings snowfall to the desktop. A Christmas gift for GNOME users.
 
+## Upcoming v10 update
+
+Version 10 adds persistent Custom Snow settings in the Quick Settings cycle, optional snowman and Santa sleigh effects with falling gifts, randomized snowman placement (5–15% of the primary display width), and randomized Santa flight height (70–90% measured from the bottom). Santa appears at random 5–10 minute intervals. The existing v7 download and source remain available until the v10 package and source are uploaded.
+
 ## What it does
 
 - Adjustable snowfall size, density, falling speed and wind.
