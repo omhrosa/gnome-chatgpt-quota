@@ -1,17 +1,17 @@
 # GNOME ChatGPT Quota
 
-![GNOME desktop with ChatGPT Quota Monitor and December Snow](screenshots/gnome-desktop.png)
+![GNOME desktop with ChatGPT Quota Monitor and Weather Effects](screenshots/gnome-desktop.png)
 
-*Both projects running on GNOME 51.2 — ChatGPT Quota Monitor and December Snow v10, featuring dynamic snowfall, snow accumulation, a snowman and Santa's sleigh dropping gifts.*
+*Both projects running on GNOME 51.2 — ChatGPT Quota Monitor and Weather Effects v11, featuring dynamic snowfall, snow accumulation, a snowman and Santa's sleigh dropping gifts.*
 
 
-A small, read-only Argos plugin that displays the remaining ChatGPT / Codex shared usage allowance directly in the GNOME top panel.
+A small, read-only Argos plugin that displays the remaining ChatGPT / Codex shared usage allowance directly on the right side of the GNOME top panel in the latest local version.
 
 The project was created after the December 2026 introduction of shared usage limits, to make the available capacity visible without repeatedly opening the ChatGPT settings. It is an independent community tool, not an official OpenAI product.
 
 ## What it does
 
-- Displays remaining capacity for the 5-hour and weekly windows, as percentages.
+- Displays remaining capacity for the 5-hour and weekly windows, as percentages, alongside compact reset countdowns in hours and days (one decimal place).
 - Updates every five minutes and supports manual refresh.
 - Shows time remaining until each reset, available free resets (when reported), and the last successful update in the dropdown.
 - Uses the icon color to indicate the more depleted of the two windows.
@@ -20,7 +20,7 @@ The project was created after the December 2026 introduction of shared usage lim
 Example (illustrative values, not live data):
 
 ```text
-5h 80  7d 75
+2.3h 80  3.2d 75
 ────────────────────────────
 5-hour reset: 2h 15m
 Weekly reset: 3d 4h 20m
@@ -47,7 +47,7 @@ These numbers are **remaining** percentages, not percentages consumed. The panel
 - Current [Codex CLI](https://github.com/openai/codex), signed into the ChatGPT account whose quota you want to monitor.
 - A ChatGPT plan exposing the relevant shared usage windows.
 
-Tested on Manjaro Linux with GNOME 51.2 / Wayland and ChatGPT Plus. Other Shell versions, distributions, and account plans have not been independently tested. A missing individual usage window is shown as a dash.
+Tested on Manjaro Linux with GNOME 51.2 / Wayland and ChatGPT Plus. Other Shell versions, distributions, and account plans have not been independently tested. If a required usage window is missing, the plugin shows an unavailable state.
 
 ## Installation
 
@@ -74,7 +74,7 @@ Tested on Manjaro Linux with GNOME 51.2 / Wayland and ChatGPT Plus. Other Shell 
 
 Alternatively, download [chatgpt.l.5m.py](./chatgpt.l.5m.py) via GitHub's raw-download button and run the last two commands from the download directory.
 
-The filename is meaningful: `l` selects the left panel area and `5m` selects five-minute refreshes. To use a longer interval, rename the installed file (do not leave two active copies):
+The latest local version is named `chatgpt.r.5m.py`; `r` selects the right panel area. The currently published script retains the older filename and does not yet include the new panel countdown display. The filename is meaningful: `l` selects the left panel area and `5m` selects five-minute refreshes. To use a longer interval, rename the installed file (do not leave two active copies):
 
 ```bash
 mv ~/.config/argos/chatgpt.l.5m.py ~/.config/argos/chatgpt.l.15m.py
@@ -120,13 +120,13 @@ rm ~/.config/argos/chatgpt.l.5m.py
 
 Use the actual filename if you changed the refresh interval. This removes only the plugin, leaving Argos and Codex installed.
 
-## A small Christmas bonus: December Snow
+## Weather Effects v11
 
-An unrelated, optional GNOME Shell extension for a bit of holiday cheer. It adds gentle configurable snowfall, wind and snow accumulation, with a Quick Settings control and automatic pause during fullscreen or recognized gaming sessions.
+An independent GNOME Shell extension with Snow and Rain modes, dynamic wind and intensity, snow accumulation and melting, rainwater accumulation up to 5 px, optional festive snow effects, and native Quick Settings controls. Both modes share a lightweight animation engine.
 
-[Installation and settings](./december-snow/README.md) · [Download December Snow v7 ZIP](./december-snow/december-snow-v7.zip)
+[Installation and settings](./december-snow/README.md) · [Download Weather Effects v11 ZIP](./december-snow/weather-effects-v11-polished.zip)
 
-The snowfall works locally without network requests or any ChatGPT account. It is not required for the quota monitor.
+The weather effects work locally without network requests or any ChatGPT account. It is not required for the quota monitor.
 
 ## Development
 
