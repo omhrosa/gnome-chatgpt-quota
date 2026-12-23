@@ -5,7 +5,7 @@
 *Both projects running on GNOME 51.2 — ChatGPT Quota Monitor and Weather Effects v11, featuring dynamic snowfall, snow accumulation, a snowman and Santa's sleigh dropping gifts.*
 
 
-A small, read-only Argos plugin that displays the remaining ChatGPT / Codex shared usage allowance directly on the right side of the GNOME top panel in the latest local version.
+A small, read-only Argos plugin that displays the remaining ChatGPT / Codex shared usage allowance directly on the right side of the GNOME top panel.
 
 The project was created after the December 2026 introduction of shared usage limits, to make the available capacity visible without repeatedly opening the ChatGPT settings. It is an independent community tool, not an official OpenAI product.
 
@@ -34,7 +34,7 @@ These numbers are **remaining** percentages, not percentages consumed. The panel
 
 | Icon color | Remaining allowance |
 | --- | ---: |
-| White | 50–100% |
+| Green | 50–100% |
 | Yellow | 25–49% |
 | Orange | 10–24% |
 | Red | 0–9% |
@@ -67,17 +67,17 @@ Tested on Manjaro Linux with GNOME 51.2 / Wayland and ChatGPT Plus. Other Shell 
    git clone https://github.com/omhrosa/gnome-chatgpt-quota.git
    cd gnome-chatgpt-quota
    mkdir -p ~/.config/argos
-   install -m 755 chatgpt.l.5m.py ~/.config/argos/
+   install -m 755 chatgpt.r.5m.py ~/.config/argos/
    ```
 
    Review the source before installation. No root privileges are needed for the plugin. Argos detects executable files in this directory automatically.
 
-Alternatively, download [chatgpt.l.5m.py](./chatgpt.l.5m.py) via GitHub's raw-download button and run the last two commands from the download directory.
+Alternatively, download [chatgpt.r.5m.py](./chatgpt.r.5m.py) via GitHub's raw-download button and run the last two commands from the download directory.
 
-The latest local version is named `chatgpt.r.5m.py`; `r` selects the right panel area. The currently published script retains the older filename and does not yet include the new panel countdown display. The filename is meaningful: `l` selects the left panel area and `5m` selects five-minute refreshes. To use a longer interval, rename the installed file (do not leave two active copies):
+The filename is meaningful: `r` selects the right panel area and `5m` selects five-minute refreshes. To use a longer interval, rename the installed file (do not leave two active copies):
 
 ```bash
-mv ~/.config/argos/chatgpt.l.5m.py ~/.config/argos/chatgpt.l.15m.py
+mv ~/.config/argos/chatgpt.r.5m.py ~/.config/argos/chatgpt.r.15m.py
 ```
 
 ## How it works
@@ -105,7 +105,7 @@ If the panel does not appear, make sure Argos is enabled and the file is executa
 command -v codex
 codex --version
 codex login status
-python3 ~/.config/argos/chatgpt.l.5m.py
+python3 ~/.config/argos/chatgpt.r.5m.py
 ```
 
 The last command prints the Argos output (including base64 icon data); this is normal. If installed under a different filename, use that filename. If the CLI is not found in the desktop session, install it in a standard location or make its directory available in the GNOME session's PATH.
@@ -115,7 +115,7 @@ If the data is unavailable, check your account, network connection and Codex ver
 ## Uninstallation
 
 ```bash
-rm ~/.config/argos/chatgpt.l.5m.py
+rm ~/.config/argos/chatgpt.r.5m.py
 ```
 
 Use the actual filename if you changed the refresh interval. This removes only the plugin, leaving Argos and Codex installed.
