@@ -1,6 +1,11 @@
 .december-snow-flake {
-    background-color: white;
+    background-color: #f0f3f5;
     border-radius: 12px;
+}
+
+.december-snow-rain {
+    background-color: #c3d6e2;
+    border-radius: 1px;
 }
 
 /* These are cached, transparent images; only actor transforms change. */

@@ -1,10 +1,10 @@
 {
   "uuid": "december-snow@local",
-  "name": "December Snow",
-  "description": "Customizable snowfall, natural accumulation, festive effects, and automatic fullscreen pause.",
+  "name": "Weather Effects",
+  "description": "Lightweight snow and rain, natural accumulation, festive snow effects, and automatic fullscreen pause.",
   "shell-version": [
     "51"
   ],
   "settings-schema": "org.gnome.shell.extensions.december-snow",
-  "version": 10
+  "version": 11
 }

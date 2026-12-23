@@ -9,9 +9,10 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as QuickSettings from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import {Weather, SnowField, matchesBlockedApp} from './model.js';
-import {CONFIG_KEYS, PRESETS, CUSTOM_INDEX, CUSTOM_KEYS, FESTIVE_KEYS, presetIndex,
+import {CONFIG_KEYS, CUSTOM_INDEX, CUSTOM_KEYS, FESTIVE_KEYS, presetIndex,
     activePresetIndex, initializeCustom, readCustomConfig, saveCustomConfig, applyPreset,
-    readSnowConfig, sameConfig, migrateV4} from './config.js';
+    readWeatherConfig, sameConfig, migrateV4, MODE_KEY, MODES, readMode,
+    presetsFor, modeName, storageKey, RAIN_MAX_HEIGHT} from './config.js';
 import {FestiveScene} from './festive.js';
 
 // Sprites are normal non-reactive Shell actors with cached CSS images.
@@ -108,9 +109,10 @@ class FestiveOverlay {
 }
 
 class SnowLayer {
-    constructor(monitor, maxHeight, config, festiveOptions = null) {
+    constructor(monitor, maxHeight, config, festiveOptions = null, mode = 'snow') {
         const {x, y, width, height} = monitor;
-        this.model = new SnowField(width, height, maxHeight, config);
+        this.model = new SnowField(width, height, maxHeight, config, Math.random, mode);
+        this.rain = mode === 'rain';
         this.root = new Clutter.Actor({
             reactive: false,
             clip_to_allocation: true,
@@ -134,7 +136,7 @@ class SnowLayer {
                 this.ground.connect('repaint', area => this._drawGround(area));
                 this.root.add_child(this.ground);
             }
-            if (festiveOptions)
+            if (!this.rain && festiveOptions)
                 this.festive = new FestiveOverlay(this.root, this.model, festiveOptions);
             // No struts or pointer interception (non-reactive actors).
             Main.layoutManager.addChrome(this.root, {
@@ -155,15 +157,20 @@ class SnowLayer {
             let actor = this.actors[i];
             if (!actor) {
                 actor = new St.Widget({
-                    style_class: 'december-snow-flake',
+                    style_class: this.rain ? 'december-snow-rain' : 'december-snow-flake',
                     reactive: false,
                     visible: false,
                     opacity: 0,
                 });
+                if (this.rain) {
+                    actor.set_pivot_point(0.5, 0.5);
+                    actor._rainAngle = 0;
+                }
                 this.root.add_child(actor);
                 this.actors.push(actor);
             }
-            actor.set_size(flakes[i].size, flakes[i].size);
+            const size = flakes[i].size;
+            actor.set_size(this.rain ? (size >= 12 ? 2 : 1) : size, size);
         }
     }
 
@@ -185,7 +192,9 @@ class SnowLayer {
 
             cr.moveTo(0, height);
             cr.lineTo(0, height - profile[0] * scale);
+            let total = profile[0];
             for (let i = 1; i < profile.length; i++) {
+                total += profile[i];
                 const x = i * step;
                 const prevY = height - profile[i - 1] * scale;
                 const y = height - profile[i] * scale;
@@ -193,7 +202,16 @@ class SnowLayer {
             }
             cr.lineTo(width, height);
             cr.closePath();
-            cr.setSourceRGBA(0.94, 0.97, 1.0, 0.86);
+            if (this.rain) {
+                // A shallow, translucent wet edge rather than a snow bank.
+                cr.setSourceRGBA(0.52, 0.65, 0.73, 0.56);
+            } else {
+                // Fresh snow is off-white; deeper accumulation takes a muted,
+                // slightly dirty tint. Approximate aging without extra state.
+                const t = Math.min(1, total / profile.length / 16);
+                cr.setSourceRGBA(0.87 - 0.10 * t, 0.89 - 0.09 * t,
+                    0.90 - 0.08 * t, 0.86);
+            }
             cr.fill();
         } finally {
             // Required by St.DrawingArea's GJS API to release the context.
@@ -216,6 +234,10 @@ class SnowLayer {
                 actor.show();
             if (actor.opacity !== opacity)
                 actor.opacity = opacity;
+            if (this.rain && actor._rainAngle !== flake.angle) {
+                actor.rotation_angle_z = flake.angle;
+                actor._rainAngle = flake.angle;
+            }
             actor.set_translation(flake.x, flake.y, 0);
         }
         this.festive?.advance(dt, weather.wind * this.model.windScale, this.model.groundChanged);
@@ -240,7 +262,7 @@ class SnowLayer {
     }
 }
 
-export default class DecemberSnow extends Extension {
+export default class WeatherEffects extends Extension {
     enable() {
         this._signals = [];
         this._layers = [];
@@ -255,17 +277,25 @@ export default class DecemberSnow extends Extension {
         try {
             this._settings = this.getSettings();
             migrateV4(this._settings);
-            initializeCustom(this._settings);
+            for (const mode of MODES)
+                initializeCustom(this._settings, mode);
+            this._mode = readMode(this._settings);
             this._readSettings();
             this._indicator = new QuickSettings.SystemIndicator();
+            // Cache both small symbolic icons; replace only when mode changes.
+            this._icons = {
+                snow: new Gio.FileIcon({file: this.dir.get_child('snowflake-symbolic.svg')}),
+                rain: new Gio.FileIcon({file: this.dir.get_child('rain-symbolic.svg')}),
+            };
+            this._iconMode = this._mode;
             this._toggle = new QuickSettings.QuickToggle({
-                title: 'Snow Off',
+                title: 'Weather Off',
                 subtitle: 'Disabled',
-                gicon: new Gio.FileIcon({file: this.dir.get_child('snowflake-symbolic.svg')}),
+                gicon: this._icons[this._mode],
                 toggleMode: false,
             });
             this._updateToggle();
-            this._connect(this._toggle, 'clicked', () => this._cycleSnowMode());
+            this._connect(this._toggle, 'clicked', () => this._cyclePreset());
             this._indicator.quickSettingsItems.push(this._toggle);
             Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
 
@@ -278,11 +308,19 @@ export default class DecemberSnow extends Extension {
                 this._readSettings();
                 this._sync();
             });
-            // Changes to the visible snowfall are live and preserve the ground profile.
-            for (const key of CONFIG_KEYS)
-                this._connect(this._settings, `changed::${key}`, () => this._refreshSnowConfig());
-            for (const key of CUSTOM_KEYS)
-                this._connect(this._settings, `changed::${key}`, () => this._updateToggle());
+            this._connect(this._settings, 'changed::' + MODE_KEY, () => this._switchWeather());
+            // Active preset edits keep the ground; inactive edits only save
+            // that mode's custom snapshot and never touch the animation.
+            for (const mode of MODES) {
+                for (const key of CONFIG_KEYS)
+                    this._connect(this._settings, 'changed::' + storageKey(key, mode),
+                        () => this._refreshConfig(mode));
+                for (const key of CUSTOM_KEYS)
+                    this._connect(this._settings, 'changed::' + storageKey(key, mode), () => {
+                        if (mode === this._mode)
+                            this._updateToggle();
+                    });
+            }
             for (const key of FESTIVE_KEYS)
                 this._connect(this._settings, `changed::${key}`, () => {
                     this._readFestiveSettings();
@@ -295,6 +333,8 @@ export default class DecemberSnow extends Extension {
                 this._sync();
             });
             this._connect(this._settings, 'changed::snow-height', () => {
+                if (this._mode === 'rain')
+                    return;
                 this._readSettings();
                 this._stop(true);
                 this._sync();
@@ -329,8 +369,8 @@ export default class DecemberSnow extends Extension {
 
     _readSettings() {
         this._fps = this._settings.get_int('fps');
-        this._config = readSnowConfig(this._settings);
-        this._maxHeight = this._settings.get_int('snow-height');
+        this._config = readWeatherConfig(this._settings, this._mode);
+        this._maxHeight = this._mode === 'rain' ? RAIN_MAX_HEIGHT : this._settings.get_int('snow-height');
         this._blockedApps = this._settings.get_strv('blocked-apps');
         this._readFestiveSettings();
     }
@@ -344,16 +384,35 @@ export default class DecemberSnow extends Extension {
 
     _updateToggle() {
         const enabled = this._settings.get_boolean('enabled');
-        const index = activePresetIndex(this._settings);
-        this._toggle.title = enabled ? (PRESETS[index]?.name ?? 'Custom Snow') : 'Snow Off';
+        const mode = readMode(this._settings);
+        const index = activePresetIndex(this._settings, null, mode);
+        if (this._iconMode !== mode) {
+            this._toggle.gicon = this._icons[mode];
+            this._iconMode = mode;
+        }
+        this._toggle.title = enabled ? (presetsFor(mode)[index]?.name ?? 'Custom ' + modeName(mode)) : 'Weather Off';
         this._toggle.subtitle = enabled ? 'Enabled' : 'Disabled';
         this._toggle.checked = enabled;
     }
 
-    _cycleSnowMode() {
+    _switchWeather() {
+        if (readMode(this._settings) === this._mode)
+            return;
+        // Never keep both engines or both sets of actors alive. Clear the
+        // old surface and festive sprites even if currently fullscreen.
+        this._stop(true);
+        this._failed = false;
+        this._mode = readMode(this._settings);
+        this._readSettings();
+        this._updateToggle();
+        this._sync();
+    }
+
+    _cyclePreset() {
         // Use persistent settings, not the button's visual state.
         const enabled = this._settings.get_boolean('enabled');
-        const current = activePresetIndex(this._settings);
+        const mode = readMode(this._settings);
+        const current = activePresetIndex(this._settings, null, mode);
         const next = enabled ? current + 1 : 0;
         if (next > CUSTOM_INDEX) {
             this._settings.set_boolean('enabled', false);
@@ -366,29 +425,35 @@ export default class DecemberSnow extends Extension {
         const transaction = this.getSettings();
         transaction.delay();
         try {
-            applyPreset(transaction, next);
+            applyPreset(transaction, next, mode);
             if (!transaction.set_boolean('enabled', true))
-                throw new Error('Cannot enable snowfall');
+                throw new Error('Cannot enable weather effects');
             transaction.apply();
         } catch (error) {
             transaction.revert();
-            console.error('[December Snow] Could not change preset:', error);
+            console.error('[Weather Effects] Could not change preset:', error);
         }
-        this._refreshSnowConfig();
+        this._refreshConfig(mode);
         this._updateToggle();
     }
 
-    _refreshSnowConfig() {
-        const config = readSnowConfig(this._settings);
+    _refreshConfig(mode = this._mode) {
+        const config = readWeatherConfig(this._settings, mode);
         // Retain direct CLI edits as well as manual edits through Preferences.
         // Factory selections never overwrite the custom snapshot.
-        if (presetIndex(config) === CUSTOM_INDEX &&
-            !sameConfig(config, readCustomConfig(this._settings))) {
+        if (presetIndex(config, mode) === CUSTOM_INDEX &&
+            !sameConfig(config, readCustomConfig(this._settings, mode))) {
             try {
-                saveCustomConfig(this._settings, config);
+                saveCustomConfig(this._settings, config, mode);
             } catch (error) {
-                console.error('[December Snow] Could not save custom preset:', error);
+                console.error('[Weather Effects] Could not save custom preset:', error);
             }
+        }
+        if (mode !== readMode(this._settings))
+            return;
+        if (mode !== this._mode) {
+            this._switchWeather();
+            return;
         }
         this._updateToggle();
         if (sameConfig(config, this._config))
@@ -401,7 +466,7 @@ export default class DecemberSnow extends Extension {
         } catch (error) {
             this._failed = true;
             this._stop(true);
-            console.error('[December Snow] Could not update snowfall:', error);
+            console.error('[Weather Effects] Could not update weather:', error);
         }
     }
 
@@ -449,8 +514,9 @@ export default class DecemberSnow extends Extension {
                 const primary = Main.layoutManager.primaryMonitor ?? monitors[0];
                 for (const monitor of monitors) {
                     if (monitor.width > 0 && monitor.height > 0) {
-                        const options = monitor.index === primary.index ? this._festiveOptions : null;
-                        this._layers.push(new SnowLayer(monitor, this._maxHeight, this._config, options));
+                        const options = this._mode === 'snow' && monitor.index === primary.index
+                            ? this._festiveOptions : null;
+                        this._layers.push(new SnowLayer(monitor, this._maxHeight, this._config, options, this._mode));
                     }
                 }
             }
@@ -483,14 +549,14 @@ export default class DecemberSnow extends Extension {
                     this._timer = 0;
                     this._failed = true;
                     this._stop(true);
-                    console.error('[December Snow] Animation stopped:', error);
+                    console.error('[Weather Effects] Animation stopped:', error);
                     return GLib.SOURCE_REMOVE;
                 }
             });
         } catch (error) {
             this._failed = true;
             this._stop(true);
-            console.error('[December Snow] Could not start:', error);
+            console.error('[Weather Effects] Could not start:', error);
         }
     }
 
@@ -530,5 +596,7 @@ export default class DecemberSnow extends Extension {
         }
         this._settings = null;
         this._weather = null;
+        this._icons = null;
+        this._iconMode = null;
     }
 }

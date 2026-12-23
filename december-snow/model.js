@@ -1,5 +1,5 @@
 // Pure, allocation-light simulation. No Shell, graphics or timer dependencies.
-import {DEFAULT_CONFIG, normalizeConfig} from './config.js';
+import {DEFAULT_CONFIG, normalizeConfig, RAIN_MAX_HEIGHT} from './config.js';
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const TAU = 2 * Math.PI;
 const STEP = 14;
@@ -56,7 +56,11 @@ export function particleBudget(width, height, density = DEFAULT_CONFIG['density-
 }
 
 export class SnowField {
-    constructor(width, height, maxHeight, config = DEFAULT_CONFIG, random = Math.random) {
+    constructor(width, height, maxHeight, config = undefined, random = Math.random, mode = 'snow') {
+        this.rain = mode === 'rain';
+        this.mode = this.rain ? 'rain' : 'snow';
+        if (this.rain)
+            maxHeight = Math.min(maxHeight, RAIN_MAX_HEIGHT);
         this.width = width;
         this.height = height;
         this.maxHeight = maxHeight;
@@ -73,7 +77,7 @@ export class SnowField {
             this.caps[i] = maxHeight * clamp(
                 0.69 + 0.20 * Math.sin(i / 6 + p) + 0.11 * Math.sin(i / 2.3 + q),
                 0.30, 1);
-            this.meltRates[i] = 0.012 + random() * 0.017;
+            this.meltRates[i] = this.rain ? 0.032 + random() * 0.020 : 0.012 + random() * 0.017;
         }
         this.flakes = [];
         this.configure(config);
@@ -96,12 +100,16 @@ export class SnowField {
             sway: 3 + random() * 9,
             alpha: 0,
         };
+        if (this.rain) {
+            flake.opacity *= 0.82;
+            flake.angle = 0;
+        }
         this._respawn(flake, true);
         return flake;
     }
 
     configure(config) {
-        this.config = normalizeConfig(config);
+        this.config = normalizeConfig(config, this.mode);
         const c = this.config;
         this.minCount = particleBudget(this.width, this.height, c['density-min']);
         const maxCount = particleBudget(this.width, this.height, c['density-max']);
@@ -134,7 +142,7 @@ export class SnowField {
 
     _settle(x, size) {
         const center = Math.round(clamp(x / this.width, 0, 1) * (this.profile.length - 1));
-        const amount = (0.25 + 0.18 * this.random()) * size;
+        const amount = (0.25 + 0.18 * this.random()) * size * (this.rain ? 0.21 : 1);
         for (let offset = -2; offset <= 2; offset++) {
             const i = center + offset;
             if (i < 0 || i >= this.profile.length)
@@ -148,6 +156,8 @@ export class SnowField {
         this.elapsed += dt;
         const desired = this.minCount + (this.flakes.length - this.minCount) * clamp(weather.density, 0, 1);
         const fade = Math.min(1, dt * 1.5);
+        const wind = weather.wind * this.windScale;
+        const rain = this.rain;
         for (let i = 0; i < this.flakes.length; i++) {
             const f = this.flakes[i];
             const target = clamp(desired - i, 0, 1);
@@ -156,7 +166,15 @@ export class SnowField {
                 f.alpha = 0;
                 continue;
             }
-            f.x += (weather.wind * this.windScale * f.drift + f.sway * Math.sin(this.elapsed * f.frequency + f.phase)) * dt;
+            if (rain) {
+                // Drops follow their velocity, not the snowflake's oscillation.
+                const vx = wind * f.drift;
+                f.x += vx * dt;
+                // Quantize rotation to avoid updating actors for tiny wind changes.
+                f.angle = Math.round(-Math.atan2(vx, f.speed) * 90 / Math.PI) * 2;
+            } else {
+                f.x += (wind * f.drift + f.sway * Math.sin(this.elapsed * f.frequency + f.phase)) * dt;
+            }
             f.y += f.speed * dt;
             if (f.x < -f.size)
                 f.x = this.width;
@@ -180,9 +198,10 @@ export class SnowField {
                     const difference = (left + right) * 0.5 - current;
                     // Read original neighbours without allocating a second array.
                     // Peaks lose more than valleys gain, simulating extra melting.
-                    const adjustment = difference * (difference < 0 ? 0.12 : 0.08);
+                    const adjustment = difference * (rain ? 0.30 : difference < 0 ? 0.12 : 0.08);
+                    const drain = this.meltRates[i] * this.groundClock;
                     profile[i] = clamp(current + adjustment -
-                        this.meltRates[i] * this.groundClock, 0, this.caps[i]);
+                        (rain ? drain * (1 + 0.8 * current) : drain), 0, this.caps[i]);
                     left = current;
                 }
                 this.groundClock = 0;

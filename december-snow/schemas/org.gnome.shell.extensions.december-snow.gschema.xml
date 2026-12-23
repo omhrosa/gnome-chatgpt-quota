@@ -3,7 +3,55 @@
   <schema id="org.gnome.shell.extensions.december-snow" path="/org/gnome/shell/extensions/december-snow/">
     <key name="enabled" type="b">
       <default>true</default>
-      <summary>Show snowfall</summary>
+      <summary>Show weather effects</summary>
+    </key>
+    <key name="weather-mode" type="s">
+      <choices><choice value="snow"/><choice value="rain"/></choices>
+      <default>'snow'</default>
+      <summary>Active weather effect</summary>
+    </key>
+    <key name="rain-custom-config" type="s">
+      <default>''</default>
+      <summary>Last saved custom rain configuration</summary>
+    </key>
+    <key name="rain-custom-active" type="b">
+      <default>false</default>
+      <summary>Custom rain slot explicitly selected</summary>
+    </key>
+    <key name="rain-size-min" type="i">
+      <range min="3" max="24"/>
+      <default>7</default>
+      <summary>Minimum raindrop length (logical pixels)</summary>
+    </key>
+    <key name="rain-size-max" type="i">
+      <range min="3" max="24"/>
+      <default>14</default>
+      <summary>Maximum raindrop length (logical pixels)</summary>
+    </key>
+    <key name="rain-density-min" type="i">
+      <range min="10" max="400"/>
+      <default>80</default>
+      <summary>Minimum drops per 1080p display</summary>
+    </key>
+    <key name="rain-density-max" type="i">
+      <range min="10" max="400"/>
+      <default>180</default>
+      <summary>Maximum drops per 1080p display</summary>
+    </key>
+    <key name="rain-speed-min" type="i">
+      <range min="100" max="800"/>
+      <default>250</default>
+      <summary>Minimum rain falling speed (logical pixels per second)</summary>
+    </key>
+    <key name="rain-speed-max" type="i">
+      <range min="100" max="800"/>
+      <default>450</default>
+      <summary>Maximum rain falling speed (logical pixels per second)</summary>
+    </key>
+    <key name="rain-wind-max" type="i">
+      <range min="0" max="120"/>
+      <default>80</default>
+      <summary>Maximum rain wind speed (logical pixels per second)</summary>
     </key>
     <key name="custom-config" type="s">
       <default>''</default>

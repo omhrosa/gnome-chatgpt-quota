@@ -25,32 +25,68 @@ export const PRESETS = Object.freeze([
 ]);
 export const DEFAULT_CONFIG = PRESETS[1].values;
 
+// Rain uses the same logical configuration shape and a separate storage namespace.
+export const RAIN_RANGE_GROUPS = Object.freeze([
+    Object.freeze({...RANGE_GROUPS[0], title: 'Raindrop length', lower: 3, upper: 24}),
+    Object.freeze({...RANGE_GROUPS[1], title: 'Rain density', subtitle: 'Drops per 1080p display'}),
+    Object.freeze({...RANGE_GROUPS[2], lower: 100, upper: 800, step: 10}),
+]);
+export const RAIN_WIND_LIMIT = 120;
+export const RAIN_PRESETS = Object.freeze([
+    Object.freeze({name: 'Light Rain', values: Object.freeze({
+        'size-min': 5, 'size-max': 10, 'density-min': 45, 'density-max': 100,
+        'speed-min': 180, 'speed-max': 350, 'wind-max': 40,
+    })}),
+    Object.freeze({name: 'Natural Rain', values: Object.freeze({
+        'size-min': 7, 'size-max': 14, 'density-min': 80, 'density-max': 180,
+        'speed-min': 250, 'speed-max': 450, 'wind-max': 80,
+    })}),
+    Object.freeze({name: 'Heavy Rain', values: Object.freeze({
+        'size-min': 10, 'size-max': 18, 'density-min': 150, 'density-max': 300,
+        'speed-min': 350, 'speed-max': 600, 'wind-max': 120,
+    })}),
+]);
+export const MODE_KEY = 'weather-mode';
+export const MODES = Object.freeze(['snow', 'rain']);
+export const RAIN_MAX_HEIGHT = 5;
+export const presetsFor = mode => mode === 'rain' ? RAIN_PRESETS : PRESETS;
+export const rangesFor = mode => mode === 'rain' ? RAIN_RANGE_GROUPS : RANGE_GROUPS;
+export const windLimitFor = mode => mode === 'rain' ? RAIN_WIND_LIMIT : WIND_LIMIT;
+export const modeName = mode => mode === 'rain' ? 'Rain' : 'Snow';
+export const readMode = settings => settings.get_string(MODE_KEY) === 'rain' ? 'rain' : 'snow';
+export const storageKey = (key, mode) => mode === 'rain' ? 'rain-' + key : key;
+
 const clampInt = (n, lo, hi, fallback) =>
     Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : fallback;
 
-export function normalizeConfig(raw = {}) {
+export function normalizeConfig(raw = {}, mode = 'snow') {
+    const defaults = presetsFor(mode)[1].values;
     const next = {};
-    for (const {minKey, maxKey, lower, upper} of RANGE_GROUPS) {
-        const a = clampInt(raw[minKey], lower, upper, DEFAULT_CONFIG[minKey]);
-        const b = clampInt(raw[maxKey], lower, upper, DEFAULT_CONFIG[maxKey]);
+    for (const {minKey, maxKey, lower, upper} of rangesFor(mode)) {
+        const a = clampInt(raw[minKey], lower, upper, defaults[minKey]);
+        const b = clampInt(raw[maxKey], lower, upper, defaults[maxKey]);
         next[minKey] = Math.min(a, b);
         next[maxKey] = Math.max(a, b);
     }
-    next[WIND_KEY] = clampInt(raw[WIND_KEY], 0, WIND_LIMIT, DEFAULT_CONFIG[WIND_KEY]);
+    next[WIND_KEY] = clampInt(raw[WIND_KEY], 0, windLimitFor(mode), defaults[WIND_KEY]);
     return next;
 }
 
 export function readSnowConfig(settings) {
-    return normalizeConfig(Object.fromEntries(CONFIG_KEYS.map(key => [key, settings.get_int(key)])));
+    return readWeatherConfig(settings, 'snow');
+}
+
+export function readWeatherConfig(settings, mode = readMode(settings)) {
+    return normalizeConfig(Object.fromEntries(CONFIG_KEYS.map(key => [key, settings.get_int(storageKey(key, mode))])), mode);
 }
 
 export function sameConfig(a, b) {
     return CONFIG_KEYS.every(key => a?.[key] === b?.[key]);
 }
 
-export function presetIndex(config) {
-    const index = PRESETS.findIndex(preset => sameConfig(preset.values, config));
-    return index === -1 ? PRESETS.length : index;
+export function presetIndex(config, mode = 'snow') {
+    const index = presetsFor(mode).findIndex(preset => sameConfig(preset.values, config));
+    return index === -1 ? CUSTOM_INDEX : index;
 }
 
 export function editRange(config, group, key, newValue) {
@@ -85,61 +121,63 @@ export const CUSTOM_INDEX = PRESETS.length;
 export const CUSTOM_KEYS = Object.freeze(['custom-config', 'custom-active']);
 export const FESTIVE_KEYS = Object.freeze(['show-snowman', 'show-santa']);
 
-export function readCustomConfig(settings) {
+export function readCustomConfig(settings, mode = readMode(settings)) {
     try {
-        const raw = JSON.parse(settings.get_string('custom-config'));
+        const raw = JSON.parse(settings.get_string(storageKey('custom-config', mode)));
         if (raw && CONFIG_KEYS.every(key => Number.isInteger(raw[key])))
-            return normalizeConfig(raw);
+            return normalizeConfig(raw, mode);
     } catch (_) {
         // Empty or malformed snapshot: use the default until initialized.
     }
     return null;
 }
 
-export function putConfig(settings, config) {
+export function putConfig(settings, config, mode = readMode(settings)) {
     for (const key of CONFIG_KEYS) {
-        if (!settings.set_int(key, config[key]))
-            throw new Error('Cannot write ' + key);
+        if (!settings.set_int(storageKey(key, mode), config[key]))
+            throw new Error('Cannot write ' + storageKey(key, mode));
     }
 }
 
-export function saveCustomConfig(settings, config) {
-    const next = normalizeConfig(config);
-    if (!sameConfig(readCustomConfig(settings), next) &&
-        !settings.set_string('custom-config', JSON.stringify(next)))
-        throw new Error('Cannot save Custom Snow');
+export function saveCustomConfig(settings, config, mode = readMode(settings)) {
+    const next = normalizeConfig(config, mode);
+    if (!sameConfig(readCustomConfig(settings, mode), next) &&
+        !settings.set_string(storageKey('custom-config', mode), JSON.stringify(next)))
+        throw new Error('Cannot save Custom ' + modeName(mode));
 }
 
-export function activePresetIndex(settings, config = readSnowConfig(settings)) {
-    if (settings.get_boolean('custom-active') &&
-        sameConfig(config, readCustomConfig(settings)))
+export function activePresetIndex(settings, config = null, mode = readMode(settings)) {
+    config ??= readWeatherConfig(settings, mode);
+    if (settings.get_boolean(storageKey('custom-active', mode)) &&
+        sameConfig(config, readCustomConfig(settings, mode)))
         return CUSTOM_INDEX;
-    return presetIndex(config);
+    return presetIndex(config, mode);
 }
 
 // Called before enabling signals in both Shell and Preferences. Also retains
 // direct CLI modifications to a non-factory configuration made while disabled.
-export function initializeCustom(settings) {
-    const current = readSnowConfig(settings);
-    if (!readCustomConfig(settings) || presetIndex(current) === CUSTOM_INDEX)
-        saveCustomConfig(settings, current);
+export function initializeCustom(settings, mode = readMode(settings)) {
+    const current = readWeatherConfig(settings, mode);
+    if (!readCustomConfig(settings, mode) || presetIndex(current, mode) === CUSTOM_INDEX)
+        saveCustomConfig(settings, current, mode);
 }
 
-export function applyPreset(settings, index) {
+export function applyPreset(settings, index, mode = readMode(settings)) {
     const custom = index === CUSTOM_INDEX;
-    const values = custom ? (readCustomConfig(settings) ?? readSnowConfig(settings)) : PRESETS[index]?.values;
+    const values = custom ? (readCustomConfig(settings, mode) ?? readWeatherConfig(settings, mode))
+        : presetsFor(mode)[index]?.values;
     if (!values)
-        throw new Error('Invalid snowfall preset');
-    putConfig(settings, values);
+        throw new Error('Invalid weather preset');
+    putConfig(settings, values, mode);
     if (custom)
-        saveCustomConfig(settings, values);
-    if (!settings.set_boolean('custom-active', custom))
-        throw new Error('Cannot select snowfall preset');
+        saveCustomConfig(settings, values, mode);
+    if (!settings.set_boolean(storageKey('custom-active', mode), custom))
+        throw new Error('Cannot select weather preset');
 }
 
 // Call within a delayed settings transaction after any manual edit.
-export function rememberEditedConfig(settings) {
-    saveCustomConfig(settings, readSnowConfig(settings));
-    if (!settings.set_boolean('custom-active', true))
-        throw new Error('Cannot select Custom Snow');
+export function rememberEditedConfig(settings, mode = readMode(settings)) {
+    saveCustomConfig(settings, readWeatherConfig(settings, mode), mode);
+    if (!settings.set_boolean(storageKey('custom-active', mode), true))
+        throw new Error('Cannot select Custom ' + modeName(mode));
 }
