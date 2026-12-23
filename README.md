@@ -1,6 +1,6 @@
 # GNOME ChatGPT Quota
 
-![GNOME desktop with ChatGPT Quota Monitor and December Snow](screenshots/gnome-desktop.webp)
+![GNOME desktop with ChatGPT Quota Monitor and December Snow](screenshots/gnome-desktop.png)
 
 *Both projects running on GNOME 51.2 — ChatGPT Quota Monitor and December Snow v10, featuring dynamic snowfall, snow accumulation, a snowman and Santa's sleigh dropping gifts.*
 
